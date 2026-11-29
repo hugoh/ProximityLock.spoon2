@@ -430,3 +430,35 @@ test("asking again while the chooser is open loses no change", async (t) => {
   assert.equal(s.ctl.choosers.length, 1);
   assert.equal(s.spoon.isRunning(), false);
 });
+
+test("a tracked phone is not lost among a thousand other named devices", async (t) => {
+  const s = setup(t, { lockWarning: 0 });
+  s.spoon.start();
+  s.phone(-50);
+  for (let i = 0; i < 1000; i++) {
+    s.ctl.discover({ identifier: `X-${i}`, name: `Device ${i}`, rssi: -60 });
+  }
+  await s.hear(400, -50, { name: null });
+  assert.equal(s.ctl.locks, 0);
+});
+
+test("init() twice listens for the screen lock once", (t) => {
+  const s = setup(t);
+  /** Listeners added since here and not yet removed, per event. */
+  const active = [];
+  const { on, off } = s.hs.distributednotifications;
+  s.hs.distributednotifications.on = (event, listener) => {
+    active.push([event, listener]);
+    return on(event, listener);
+  };
+  s.hs.distributednotifications.off = (event, listener) => {
+    const at = active.findIndex(([e, l]) => e === event && l === listener);
+    if (at >= 0) active.splice(at, 1);
+    return off(event, listener);
+  };
+  s.spoon.init();
+  s.spoon.init();
+  const count = (event) => active.filter(([e]) => e === event).length;
+  assert.equal(count(LOCKED), 1);
+  assert.equal(count(UNLOCKED), 1);
+});

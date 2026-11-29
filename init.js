@@ -112,6 +112,9 @@ const ProximityLock = {
 
   /** Called by `hs.spoons.load()`: follows whether the screen is locked. */
   init() {
+    // Run again on every load, so leave before joining.
+    hs.distributednotifications.off(SCREEN_LOCKED, onScreenLocked);
+    hs.distributednotifications.off(SCREEN_UNLOCKED, onScreenUnlocked);
     hs.distributednotifications.on(SCREEN_LOCKED, onScreenLocked);
     hs.distributednotifications.on(SCREEN_UNLOCKED, onScreenUnlocked);
   },
@@ -237,9 +240,9 @@ const warning = createWarning(log, {
 const scanner = createScanner(log, ({ id, name: heardName, rssi }) => {
   if (!group) return;
   const at = now();
-  const silent = at - group.lastSeen();
   const matched = group.feedReading(at, id, heardName, rssi);
   if (!matched) return;
+  const { silent } = matched;
   if (restartedAt) {
     log.info(`Readings resumed ${Math.round(at - restartedAt)}s after restart`);
     restartedAt = 0;

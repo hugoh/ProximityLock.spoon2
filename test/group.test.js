@@ -43,9 +43,11 @@ test("feeds only the device that matches, and says when it is first", () => {
   const { g } = group(BOTH);
   assert.deepEqual(g.feedReading(0, "id-1", "My Phone", -60), {
     first: true,
+    silent: 0,
   });
   assert.deepEqual(g.feedReading(1, "id-1", "My Phone", -61), {
     first: false,
+    silent: 1,
   });
   assert.equal(g.feedReading(1, "id-2", "Speaker", -40), null);
   assert.equal(g.devices[1].engine.estimate, null);
@@ -204,4 +206,22 @@ test("toggleDevice() adds by identifier and removes whatever matched", () => {
   assert.deepEqual(presence.toggleDevice(list, phone), [list[1]]);
   assert.deepEqual(presence.toggleDevice(list, old), [list[0]]);
   assert.equal(list.length, 2);
+});
+
+test("a device matched once by name keeps matching its identifier without one", () => {
+  const { g } = group(["Phone"]);
+  assert.ok(g.feedReading(1, "id-1", "Phone", -60));
+  assert.ok(g.feedReading(2, "id-1", "", -60));
+  assert.equal(g.feedReading(2, "id-2", "", -60), null);
+});
+
+test("feedReading() says how long the tracked devices had been silent", () => {
+  const { g } = group(["Phone"]);
+  assert.equal(g.feedReading(30, "id-1", "Phone", -60)?.silent, 30);
+  assert.equal(g.feedReading(32, "id-1", "Phone", -60)?.silent, 2);
+});
+
+test("an unrelated advertisement does not cost a scan of the devices", () => {
+  const { g } = group(["Phone"]);
+  assert.equal(g.feedReading(1, "id-9", "Speaker", -50), null);
 });
