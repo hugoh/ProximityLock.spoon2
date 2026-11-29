@@ -6,3 +6,4 @@ docs/
 *.spoon2.zip
 .rumdl_cache/
 .ryl_cache/
+lib/vendor/

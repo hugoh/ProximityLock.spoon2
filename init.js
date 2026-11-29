@@ -1,5 +1,6 @@
 // @ts-check
 const { name } = require("./spoon.json");
+const { applySettings, createLog, every } = require("./lib/vendor/hs2-kit.js");
 const { createMenubar, STATUS } = require("./lib/menubar.js");
 const { createPicker } = require("./lib/picker.js");
 const { createGroup } = require("./lib/presence.js");
@@ -29,14 +30,7 @@ const LONG_GAP = 10;
 const SCREEN_LOCKED = "com.apple.screenIsLocked";
 const SCREEN_UNLOCKED = "com.apple.screenIsUnlocked";
 
-const log = {
-  debug: (/** @type {string} */ text) => {
-    if (ProximityLock.verbose) console.debug(`[${name}] ${text}`);
-  },
-  info: (/** @type {string} */ text) => console.info(`[${name}] ${text}`),
-  warn: (/** @type {string} */ text) => console.warn(`[${name}] ${text}`),
-  error: (/** @type {string} */ text) => console.error(`[${name}] ${text}`),
-};
+const log = createLog(name, { debug: () => ProximityLock.verbose });
 const now = () => hs.timer.secondsSinceEpoch();
 
 /** @type {ProximityGroup | null} set while locking is on */
@@ -101,17 +95,14 @@ const ProximityLock = {
    * @param {object} options
    */
   configure(options) {
-    for (const [key, value] of Object.entries(options)) {
-      if (!SETTINGS.includes(key)) {
-        throw new Error(`${name}: unknown setting '${key}'`);
-      }
-      Object.assign(ProximityLock, { [key]: value });
-    }
-    return ProximityLock;
+    return applySettings(ProximityLock, SETTINGS, options, name);
   },
 
   /** Called by `hs.spoons.load()`: follows whether the screen is locked. */
   init() {
+    // Run again on every load, so leave before joining.
+    hs.distributednotifications.off(SCREEN_LOCKED, onScreenLocked);
+    hs.distributednotifications.off(SCREEN_UNLOCKED, onScreenUnlocked);
     hs.distributednotifications.on(SCREEN_LOCKED, onScreenLocked);
     hs.distributednotifications.on(SCREEN_UNLOCKED, onScreenUnlocked);
   },
@@ -176,7 +167,7 @@ const ProximityLock = {
     }
     lastTick = now();
     wokeAt = restartedAt = 0;
-    ticker = hs.timer.doEvery(1, tick);
+    ticker = every(1, tick, (error) => log.error(`tick failed: ${error}`));
     hs.power.on("systemDidWake", onWake);
     scanner.start();
     refreshMenubar();
@@ -237,9 +228,9 @@ const warning = createWarning(log, {
 const scanner = createScanner(log, ({ id, name: heardName, rssi }) => {
   if (!group) return;
   const at = now();
-  const silent = at - group.lastSeen();
   const matched = group.feedReading(at, id, heardName, rssi);
   if (!matched) return;
+  const { silent } = matched;
   if (restartedAt) {
     log.info(`Readings resumed ${Math.round(at - restartedAt)}s after restart`);
     restartedAt = 0;
@@ -298,18 +289,14 @@ function onWake() {
 
 // A timer stops for good when its callback throws, which would end all locking.
 function tick() {
-  try {
-    const at = now();
-    const gap = at - lastTick;
-    lastTick = at;
-    if (gap > SUSPEND_GAP) return onWake();
-    if (!group) return;
-    group.tick(at);
-    if (scanner.checkStall(group.lastSeen())) restartedAt = at;
-    refreshMenubar();
-  } catch (error) {
-    log.error(`tick failed: ${error}`);
-  }
+  const at = now();
+  const gap = at - lastTick;
+  lastTick = at;
+  if (gap > SUSPEND_GAP) return onWake();
+  if (!group) return;
+  group.tick(at);
+  if (scanner.checkStall(group.lastSeen())) restartedAt = at;
+  refreshMenubar();
 }
 
 module.exports = ProximityLock;

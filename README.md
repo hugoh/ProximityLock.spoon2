@@ -39,7 +39,9 @@ after `missTimeout`, so do not track one that is switched off.
 To turn it off at home, use a [MacWatcher](https://github.com/hugoh/MacWatcher.spoon2) Wi-Fi hook:
 
 ```js
-macWatcher.onWifiChange((ssid) => proximityLock.setRunning(ssid !== "HomeSSID"));
+macWatcher.onWifiChange((ssid) =>
+  proximityLock.setRunning(ssid !== "HomeSSID"),
+);
 ```
 
 Hammerspoon needs Bluetooth permission. Devices chosen in the Hammerspoon 1 spoon have to be chosen again.
