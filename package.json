@@ -1,0 +1,13 @@
+{
+  "name": "proximitylock.spoon2",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "hs2-mock": "0.4.0",
+    "hs2-tools": "github:hugoh/hs2-tools#v0.2.0",
+    "typescript": "7.0.2"
+  }
+}

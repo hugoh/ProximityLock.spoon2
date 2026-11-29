@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "commonjs",
+    "types": [],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "init.js",
+    "lib/**/*.js",
+    "lib/**/*.d.ts",
+    "node_modules/hs2-mock/types/*.d.ts"
+  ]
+}

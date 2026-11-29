@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+docs/
+*.spoon2.zip
+.rumdl_cache/
+.ryl_cache/
