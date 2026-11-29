@@ -8,7 +8,7 @@
   },
   "devDependencies": {
     "hs2-mock": "0.4.0",
-    "hs2-tools": "github:hugoh/hs2-tools#v0.3.0",
+    "hs2-tools": "github:hugoh/hs2-tools#v0.4.0",
     "typescript": "7.0.2"
   }
 }
