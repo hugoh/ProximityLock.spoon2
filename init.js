@@ -61,7 +61,7 @@ const notify = (message, seconds) => {
 const ProximityLock = {
   /**
    * Devices to track, as text matched against each one's advertised name or
-   * identifier, ignoring case. A list chosen with `chooseDevices()` takes over.
+   * identifier, ignoring case. Devices chosen with `chooseDevices()` are tracked too.
    * @type {string[]}
    */
   devices: [],
@@ -107,12 +107,21 @@ const ProximityLock = {
     hs.distributednotifications.on(SCREEN_UNLOCKED, onScreenUnlocked);
   },
 
-  /** The devices tracked: those last chosen, or else `devices`. */
+  /** The devices tracked: those in `devices`, then those chosen with the picker. */
   deviceList() {
     /** @type {TrackedDevices} */
-    const list =
-      hs.userdefaults.get(SAVED) ??
-      ProximityLock.devices.map((needle) => ({ needle, label: needle }));
+    const list = ProximityLock.devices.map((needle) => ({
+      needle,
+      label: needle,
+    }));
+    /** @type {TrackedDevices} */
+    const saved = hs.userdefaults.get(SAVED) ?? [];
+    for (const entry of saved) {
+      const known = list.some(
+        (d) => d.needle.toLowerCase() === entry.needle.toLowerCase(),
+      );
+      if (!known) list.push(entry);
+    }
     return list;
   },
 
