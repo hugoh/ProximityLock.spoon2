@@ -24,6 +24,35 @@ padlock menu opens it again. Chosen devices are remembered, by identifiers that 
 a device in `devices` can only be removed by editing the config.
 See the [API reference](https://rangelock-spoon2.larve.net/) for every setting.
 
+## Tracking an iPhone
+
+An iPhone that Hammerspoon has never been paired with advertises anonymously: no name and an identifier that
+changes every few minutes. It is missing from the chooser, a name in `devices` never matches, and the menu shows
+`away, no readings`. To make it trackable:
+
+1. Sign in to the same Apple ID on the Mac and the iPhone.
+2. Pair the iPhone with the Mac over Bluetooth, and keep it unlocked while you do.
+3. Add it in the padlock menu (**Add or remove devices…**), or put its name in `devices`:
+   `.configure({ devices: ["Your iPhone"] })`. The name must match exactly, including the curly apostrophe in
+   `Alice’s iPhone`; a straight `'` does not match. A fragment such as `"iPhone"` also works.
+
+It was tested this way with Hammerspoon 2 on macOS, where the paired phone appeared by name. A locked, idle phone
+advertises less often, so if the Mac locks while you sit next to it, raise `missTimeout`.
+
+To see what Hammerspoon hears, run this in its console. A paired iPhone shows up by name:
+
+```js
+{
+  const seen = new Map();
+  const on = (p) => seen.set(p.identifier, { name: p.name || "(no name)", rssi: p.rssi });
+  hs.bluetooth.on("discovered", on);
+  hs.bluetooth.scan({ seconds: 15, allowDuplicates: true }).then(() => {
+    hs.bluetooth.off("discovered", on);
+    [...seen].sort((a, b) => b[1].rssi - a[1].rssi).forEach(([id, d]) => console.log(d.rssi, d.name, id));
+  });
+}
+```
+
 ## How it decides
 
 1. Hammerspoon listens for advertisements, one Bluetooth scan after another.
