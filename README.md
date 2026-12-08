@@ -1,18 +1,18 @@
-# ProximityLock
+# RangeLock
 
 A [Hammerspoon 2](https://github.com/Hammerspoon/Hammerspoon2) Spoon. Lock the Mac when your Bluetooth devices go out of range.
 
 ## Install
 
-Download `ProximityLock.spoon2.zip` from the
-[latest release](https://github.com/hugoh/ProximityLock.spoon2/releases/latest), unzip it, and double-click
-`ProximityLock.spoon2`.
+Download `RangeLock.spoon2.zip` from the
+[latest release](https://github.com/hugoh/RangeLock.spoon2/releases/latest), unzip it, and double-click
+`RangeLock.spoon2`.
 
 ## Configure
 
 ```js
 hs.spoons
-  .load("ProximityLock")
+  .load("RangeLock")
   .configure({ lockWarning: 5 })
   .start()
   .bindHotkeys({ toggle: [["ctrl", "alt", "cmd"], "l"] });
@@ -22,7 +22,7 @@ It locks the Mac when your Bluetooth LE devices (phone, watch) go out of range, 
 `devices` set and none chosen, `start()` opens a chooser of the devices nearby; **Add or remove devices…** in the
 padlock menu opens it again. Chosen devices are remembered, by identifiers that are stable on one Mac only, and tracked in addition to `devices`;
 a device in `devices` can only be removed by editing the config.
-See the [API reference](https://proximitylock-spoon2.larve.net/) for every setting.
+See the [API reference](https://rangelock-spoon2.larve.net/) for every setting.
 
 ## How it decides
 
@@ -41,7 +41,7 @@ To turn it off at home, use a [MacWatcher](https://github.com/hugoh/MacWatcher.s
 
 ```js
 macWatcher.onWifiChange((ssid) =>
-  proximityLock.setRunning(ssid !== "HomeSSID"),
+  rangeLock.setRunning(ssid !== "HomeSSID"),
 );
 ```
 
@@ -50,4 +50,4 @@ Hammerspoon needs Bluetooth permission. Devices chosen in the Hammerspoon 1 spoo
 ## Develop
 
 `mise run test` type-checks and tests against [hs2-mock](https://github.com/hugoh/hs2-mock). To run the
-working copy: `hs.spoons.load("ProximityLock", { path: "~/Code/hugoh/ProximityLock.spoon2" })`.
+working copy: `hs.spoons.load("RangeLock", { path: "~/Code/hugoh/RangeLock.spoon2" })`.

@@ -30,7 +30,7 @@ const LONG_GAP = 10;
 const SCREEN_LOCKED = "com.apple.screenIsLocked";
 const SCREEN_UNLOCKED = "com.apple.screenIsUnlocked";
 
-const log = createLog(name, { debug: () => ProximityLock.verbose });
+const log = createLog(name, { debug: () => RangeLock.verbose });
 const now = () => hs.timer.secondsSinceEpoch();
 
 /** @type {ProximityGroup | null} set while locking is on */
@@ -56,9 +56,9 @@ const notify = (message, seconds) => {
 
 /**
  * Locks the Mac when your Bluetooth LE devices go out of range.
- * @namespace ProximityLock
+ * @namespace RangeLock
  */
-const ProximityLock = {
+const RangeLock = {
   /**
    * Devices to track, as text matched against each one's advertised name or
    * identifier, ignoring case. Devices chosen with `chooseDevices()` are tracked too.
@@ -86,8 +86,8 @@ const ProximityLock = {
 
   /** What `bindHotkeys()` can bind. */
   bindings: {
-    toggle: () => void ProximityLock.toggle(),
-    cancelLock: () => void ProximityLock.cancelLock(),
+    toggle: () => void RangeLock.toggle(),
+    cancelLock: () => void RangeLock.cancelLock(),
   },
 
   /**
@@ -95,7 +95,7 @@ const ProximityLock = {
    * @param {object} options
    */
   configure(options) {
-    return applySettings(ProximityLock, SETTINGS, options, name);
+    return applySettings(RangeLock, SETTINGS, options, name);
   },
 
   /** Called by `hs.spoons.load()`: follows whether the screen is locked. */
@@ -110,7 +110,7 @@ const ProximityLock = {
   /** The devices tracked: those in `devices`, then those chosen with the picker. */
   deviceList() {
     /** @type {TrackedDevices} */
-    const list = ProximityLock.devices.map((needle) => ({
+    const list = RangeLock.devices.map((needle) => ({
       needle,
       label: needle,
     }));
@@ -136,7 +136,7 @@ const ProximityLock = {
       if (changed) devicesChanged();
       onClose?.();
     });
-    return ProximityLock;
+    return RangeLock;
   },
 
   /** Whether locking is on. */
@@ -144,22 +144,22 @@ const ProximityLock = {
 
   /** Starts locking; with no devices, asks you to choose some first. */
   start() {
-    const tracked = ProximityLock.deviceList();
+    const tracked = RangeLock.deviceList();
     if (!tracked.length) {
       log.warn("no devices to track; opening the device picker");
-      return ProximityLock.chooseDevices(() => {
-        if (ProximityLock.deviceList().length) ProximityLock.start();
+      return RangeLock.chooseDevices(() => {
+        if (RangeLock.deviceList().length) RangeLock.start();
       });
     }
-    ProximityLock.stop();
-    const { lockThreshold, lockDelay, missTimeout } = ProximityLock;
+    RangeLock.stop();
+    const { lockThreshold, lockDelay, missTimeout } = RangeLock;
     group = createGroup(
       {
         lockThreshold,
         lockDelay,
         missTimeout,
-        strongMissTimeout: ProximityLock.strongMissTimeout,
-        lockWhen: ProximityLock.lockWhen,
+        strongMissTimeout: RangeLock.strongMissTimeout,
+        lockWhen: RangeLock.lockWhen,
         log: log.debug,
         onAway: (reason) => {
           log.info(`Away: ${reason}`);
@@ -181,9 +181,9 @@ const ProximityLock = {
     scanner.start();
     refreshMenubar();
     log.info(
-      `started: tracking ${tracked.map((d) => d.label).join(", ")} (lock when ${ProximityLock.lockWhen} is away); locks under ${lockThreshold} dBm for ${lockDelay}s or after ${missTimeout}s of silence`,
+      `started: tracking ${tracked.map((d) => d.label).join(", ")} (lock when ${RangeLock.lockWhen} is away); locks under ${lockThreshold} dBm for ${lockDelay}s or after ${missTimeout}s of silence`,
     );
-    return ProximityLock;
+    return RangeLock;
   },
 
   /** Stops locking, and scanning with it. */
@@ -198,7 +198,7 @@ const ProximityLock = {
     scanner.stop();
     group = null;
     menubar.remove();
-    return ProximityLock;
+    return RangeLock;
   },
 
   /**
@@ -207,16 +207,16 @@ const ProximityLock = {
    * @param {boolean} on
    */
   setRunning(on) {
-    if (on && !group) ProximityLock.start();
-    else if (!on && group) ProximityLock.stop();
-    return ProximityLock;
+    if (on && !group) RangeLock.start();
+    else if (!on && group) RangeLock.stop();
+    return RangeLock;
   },
 
   /** Flips locking on or off, with an alert. */
   toggle() {
-    ProximityLock.setRunning(!group);
-    notify(`ProximityLock ${group ? "on" : "off"}`, 2);
-    return ProximityLock;
+    RangeLock.setRunning(!group);
+    notify(`RangeLock ${group ? "on" : "off"}`, 2);
+    return RangeLock;
   },
 
   /**
@@ -227,8 +227,8 @@ const ProximityLock = {
 };
 
 const warning = createWarning(log, {
-  seconds: () => ProximityLock.lockWarning,
-  lock: () => ProximityLock.onAway(),
+  seconds: () => RangeLock.lockWarning,
+  lock: () => RangeLock.onAway(),
   stillAway: () => group?.status() === "away",
   screenLocked: () => screenLocked,
   rearm: () => group?.rearm(now()),
@@ -260,28 +260,28 @@ const menubar = createMenubar(() => {
     { title: "-" },
     {
       title: "Add or remove devices…",
-      fn: () => void ProximityLock.chooseDevices(),
+      fn: () => void RangeLock.chooseDevices(),
     },
-    { title: "Turn off", fn: ProximityLock.bindings.toggle },
+    { title: "Turn off", fn: RangeLock.bindings.toggle },
   ];
 });
 
 const picker = createPicker({
-  tracked: () => ProximityLock.deviceList(),
+  tracked: () => RangeLock.deviceList(),
   save: (tracked) => hs.userdefaults.set(SAVED, tracked),
   listen: (seconds) => scanner.listen(seconds),
   notify,
 });
 
 function refreshMenubar() {
-  if (group && ProximityLock.showMenubar) menubar.show(group.status());
+  if (group && RangeLock.showMenubar) menubar.show(group.status());
 }
 
 function devicesChanged() {
-  const labels = ProximityLock.deviceList().map((d) => d.label);
+  const labels = RangeLock.deviceList().map((d) => d.label);
   log.info(`tracked devices: ${labels.join(", ") || "none"}`);
-  if (!labels.length) ProximityLock.stop();
-  else if (group) ProximityLock.start();
+  if (!labels.length) RangeLock.stop();
+  else if (group) RangeLock.start();
 }
 
 // Scanning goes quiet across sleep, and silence during sleep says nothing about
@@ -308,4 +308,4 @@ function tick() {
   refreshMenubar();
 }
 
-module.exports = ProximityLock;
+module.exports = RangeLock;

@@ -23,7 +23,7 @@ node --test
 """
 
 [tasks.package]
-description = "Build ProximityLock.spoon2.zip, stamped with $VERSION"
+description = "Build RangeLock.spoon2.zip, stamped with $VERSION"
 run = """
 set -eu
 npm ci --silent
