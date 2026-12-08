@@ -102,14 +102,13 @@ test("does not count a device never heard as away", () => {
   assert.equal(events.away, 0);
 });
 
-test("is searching until what it needs has been heard", () => {
-  const any = group(BOTH);
-  any.g.feedReading(0, "id-1", "Phone", -60);
-  assert.equal(any.g.status(), "searching");
-  const all = group(BOTH, { lockWhen: "all" });
-  assert.equal(all.g.status(), "searching");
-  all.g.feedReading(0, "id-1", "Phone", -60);
-  assert.equal(all.g.status(), "present");
+test("is searching only until any device has been heard", () => {
+  for (const lockWhen of ["any", "all"]) {
+    const { g } = group(BOTH, { lockWhen });
+    assert.equal(g.status(), "searching");
+    g.feedReading(0, "id-1", "Phone", -60);
+    assert.equal(g.status(), "present");
+  }
 });
 
 test("rearm() restarts every device's assessment", () => {
