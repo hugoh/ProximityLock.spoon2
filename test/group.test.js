@@ -96,10 +96,10 @@ test("with all, locks only when the last near device goes, naming each", () => {
   assert.equal(g.status(), "present");
 });
 
-test("counts a device never heard as away after missTimeout", () => {
+test("does not count a device never heard as away", () => {
   const { events, step } = group(BOTH, { missTimeout: 30 });
   step(0, 40, { Phone: -60 });
-  assert.equal(events.away, 1);
+  assert.equal(events.away, 0);
 });
 
 test("is searching until what it needs has been heard", () => {
@@ -163,11 +163,12 @@ const PHONE = { id: "AAAA-1111", name: "Alex's iPhone", rssi: -50 };
 const WATCH = { id: "BBBB-2222", name: "Alex's Watch", rssi: -60 };
 const BEACON = { id: "CCCC-3333", name: "", rssi: -40 };
 
-test("offers named nearby devices, and tracked ones even if unnamed or away", () => {
+test("offers every nearby device, named or not, and tracked ones even if away", () => {
   const choices = presence.pickerChoices([], [BEACON, PHONE, WATCH]);
   assert.deepEqual(
     choices.map((c) => [c.text, c.subText]),
     [
+      ["CCCC-3333", "-40 dBm · CCCC-3333"],
       ["Alex's iPhone", "-50 dBm · AAAA-1111"],
       ["Alex's Watch", "-60 dBm · BBBB-2222"],
     ],

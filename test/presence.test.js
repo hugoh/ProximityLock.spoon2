@@ -118,7 +118,7 @@ test("waits strongMissTimeout for a device last heard strong", () => {
   assert.match(s.events.reason, /no sample for 100s/);
 });
 
-test("waits missTimeout for a device last heard weak, or never", () => {
+test("waits missTimeout for a device last heard weak", () => {
   const weak = engine({
     missTimeout: 30,
     strongMissTimeout: 100,
@@ -129,9 +129,13 @@ test("waits missTimeout for a device last heard weak, or never", () => {
   assert.equal(weak.events.away, 0);
   weak.silence(34, 35);
   assert.equal(weak.events.away, 1);
-  const never = engine({ missTimeout: 30, strongMissTimeout: 100 });
-  never.silence(0, 31);
-  assert.equal(never.events.away, 1);
+});
+
+test("never locks for a device that was never heard", () => {
+  const s = engine({ missTimeout: 30, strongMissTimeout: 100 });
+  s.silence(0, 500);
+  assert.equal(s.events.away, 0);
+  assert.equal(s.e.status(), "searching");
 });
 
 test("returns only once the signal is well over the threshold for a while", () => {

@@ -9,8 +9,12 @@ const UNLOCKED = "com.apple.screenIsUnlocked";
 
 function setup(t, { devices = ["Phone"], ...settings } = {}) {
   const { hs, ctl } = createHs();
-  ctl.images.add("NSLockLockedTemplate");
-  ctl.images.add("NSLockUnlockedTemplate");
+  for (const name of [
+    "NSLockLockedTemplate",
+    "NSLockUnlockedTemplate",
+    "NSRefreshTemplate",
+  ])
+    ctl.images.add(name);
   const console_ = {};
   for (const level of ["debug", "info", "warn", "error"]) {
     console_[level] = t.mock.method(console, level, () => {});
@@ -289,9 +293,10 @@ test("keeps ticking when a tick fails", async (t) => {
 test("shows an open padlock while near, a closed one once away", async (t) => {
   const s = setup(t, { lockWarning: 0 });
   s.spoon.start();
-  assert.equal(s.bar().icon.name, "NSLockUnlockedTemplate");
+  assert.equal(s.bar().icon.name, "NSRefreshTemplate");
   assert.equal(s.bar().tooltip, "ProximityLock: looking for the device");
   await s.hear(2, -60);
+  assert.equal(s.bar().icon.name, "NSLockUnlockedTemplate");
   assert.equal(s.bar().tooltip, "ProximityLock: device near");
   await s.goAway();
   assert.equal(s.bar().icon.name, "NSLockLockedTemplate");
@@ -356,14 +361,14 @@ test("with no devices, picks some first and then starts", async (t) => {
   const [picker] = s.ctl.choosers;
   assert.deepEqual(
     picker.choices.map((c) => c.text),
-    ["Phone", "Watch"],
+    ["CCCC-3", "Phone", "Watch"],
   );
   picker.choose("Phone");
   assert.deepEqual(s.ctl.defaults.get(SAVED), [
     { needle: "AAAA-1", label: "Phone" },
   ]);
   assert.equal(picker.visible, true);
-  assert.equal(picker.choices[0].text, "✓ Phone");
+  assert.equal(picker.choices[1].text, "✓ Phone");
   await s.ctl.advance(1);
   assert.equal(s.spoon.isRunning(), false);
   picker.dismiss();
@@ -371,15 +376,25 @@ test("with no devices, picks some first and then starts", async (t) => {
   assert.equal(s.spoon.isRunning(), true);
 });
 
-test("the saved list takes over from the devices setting", (t) => {
+test("saved devices add to the devices setting", (t) => {
   const { ctl, spoon } = setup(t);
   assert.deepEqual(spoon.deviceList(), [{ needle: "Phone", label: "Phone" }]);
   ctl.defaults.set(SAVED, [{ needle: "X", label: "Mine" }]);
-  assert.deepEqual(spoon.deviceList(), [{ needle: "X", label: "Mine" }]);
+  assert.deepEqual(spoon.deviceList(), [
+    { needle: "Phone", label: "Phone" },
+    { needle: "X", label: "Mine" },
+  ]);
+});
+
+test("a saved device the setting already names is listed once", (t) => {
+  const { ctl, spoon } = setup(t);
+  ctl.defaults.set(SAVED, [{ needle: "phone", label: "My phone" }]);
+  assert.deepEqual(spoon.deviceList(), [{ needle: "Phone", label: "Phone" }]);
 });
 
 test("picks while running without interrupting the scan", async (t) => {
-  const s = setup(t);
+  const s = setup(t, { devices: [] });
+  s.ctl.defaults.set(SAVED, [{ needle: "AAAA-1", label: "Phone" }]);
   s.spoon.start();
   s.bar().menu().at(-2).fn();
   s.phone(-40);
@@ -417,7 +432,8 @@ test("logs samples only when verbose", async (t) => {
 });
 
 test("asking again while the chooser is open loses no change", async (t) => {
-  const s = setup(t);
+  const s = setup(t, { devices: [] });
+  s.ctl.defaults.set(SAVED, [{ needle: "AAAA-1", label: "Phone" }]);
   s.spoon.start();
   s.spoon.chooseDevices();
   s.phone(-40);
@@ -461,4 +477,11 @@ test("init() twice listens for the screen lock once", (t) => {
   const count = (event) => active.filter(([e]) => e === event).length;
   assert.equal(count(LOCKED), 1);
   assert.equal(count(UNLOCKED), 1);
+});
+
+test("falls back to the open padlock when the searching icon is missing", (t) => {
+  const s = setup(t);
+  s.ctl.images.delete("NSRefreshTemplate");
+  s.spoon.start();
+  assert.equal(s.bar().icon.name, "NSLockUnlockedTemplate");
 });
