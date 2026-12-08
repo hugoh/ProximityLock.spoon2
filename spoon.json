@@ -1,5 +1,5 @@
 {
-  "name": "ProximityLock",
+  "name": "RangeLock",
   "author": "Hugo Haas",
   "version": "0.0.0",
   "description": "Lock the Mac when your Bluetooth devices go out of range",

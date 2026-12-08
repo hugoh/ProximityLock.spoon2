@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const { createHs, loadSpoon } = require("hs2-mock");
 
-const SAVED = "ProximityLock.devices";
+const SAVED = "RangeLock.devices";
 const LOCKED = "com.apple.screenIsLocked";
 const UNLOCKED = "com.apple.screenIsUnlocked";
 
@@ -97,13 +97,13 @@ test("locks after the countdown once the signal stays weak", async (t) => {
   assert.equal(s.ctl.locks, 0);
   assert.equal(
     s.ctl.alerts.at(-1),
-    "⚠️ ProximityLock: locking in 3… (Esc to cancel)",
+    "⚠️ RangeLock: locking in 3… (Esc to cancel)",
   );
   await s.hear(3, -95);
   assert.equal(s.ctl.locks, 1);
   assert.deepEqual(s.ctl.alerts.slice(-2), [
-    "⚠️ ProximityLock: locking in 2… (Esc to cancel)",
-    "⚠️ ProximityLock: locking in 1… (Esc to cancel)",
+    "⚠️ RangeLock: locking in 2… (Esc to cancel)",
+    "⚠️ RangeLock: locking in 1… (Esc to cancel)",
   ]);
   assert.ok(s.ctl.shownAlerts.every((alert) => alert.closed));
   assert.equal(s.ctl.hotkeys.length, 0);
@@ -294,13 +294,13 @@ test("shows an open padlock while near, a closed one once away", async (t) => {
   const s = setup(t, { lockWarning: 0 });
   s.spoon.start();
   assert.equal(s.bar().icon.name, "NSRefreshTemplate");
-  assert.equal(s.bar().tooltip, "ProximityLock: looking for the device");
+  assert.equal(s.bar().tooltip, "RangeLock: looking for the device");
   await s.hear(2, -60);
   assert.equal(s.bar().icon.name, "NSLockUnlockedTemplate");
-  assert.equal(s.bar().tooltip, "ProximityLock: device near");
+  assert.equal(s.bar().tooltip, "RangeLock: device near");
   await s.goAway();
   assert.equal(s.bar().icon.name, "NSLockLockedTemplate");
-  assert.equal(s.bar().tooltip, "ProximityLock: device away, lock sent");
+  assert.equal(s.bar().tooltip, "RangeLock: device away, lock sent");
   const titles = s
     .bar()
     .menu()
@@ -319,7 +319,7 @@ test("Turn off in the menu stops locking and removes the item", (t) => {
   s.bar().menu().at(-1).fn();
   assert.equal(s.spoon.isRunning(), false);
   assert.equal(s.bar(), undefined);
-  assert.equal(s.ctl.alerts.at(-1), "ProximityLock off");
+  assert.equal(s.ctl.alerts.at(-1), "RangeLock off");
 });
 
 test("showMenubar false shows no item", (t) => {
@@ -337,7 +337,7 @@ test("setRunning() does nothing when already so, and toggle is bindable", (t) =>
   s.spoon.bindHotkeys({ toggle: [["ctrl"], "l"] });
   s.ctl.hotkeys[0].onPressed();
   assert.equal(s.spoon.isRunning(), true);
-  assert.equal(s.ctl.alerts.at(-1), "ProximityLock on");
+  assert.equal(s.ctl.alerts.at(-1), "RangeLock on");
 });
 
 test("configure() rejects unknown settings", (t) => {
