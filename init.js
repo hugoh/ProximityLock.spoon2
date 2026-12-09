@@ -3,6 +3,7 @@ const { name } = require("./spoon.json");
 const { applySettings, createLog, every } = require("./lib/vendor/hs2-kit.js");
 const { createMenubar, STATUS } = require("./lib/menubar.js");
 const { createPicker } = require("./lib/picker.js");
+const { idleSeconds } = require("./lib/activity.js");
 const { createGroup } = require("./lib/presence.js");
 const { createScanner } = require("./lib/scanner.js");
 const { createWarning } = require("./lib/warning.js");
@@ -15,6 +16,7 @@ const SETTINGS = [
   "missTimeout",
   "strongMissTimeout",
   "lockWhen",
+  "lockIdle",
   "lockWarning",
   "onAway",
   "showMenubar",
@@ -75,6 +77,8 @@ const RangeLock = {
   strongMissTimeout: 180,
   /** "any" locks when one device is away; "all" only when every one is. */
   lockWhen: "any",
+  /** Seconds without keyboard or mouse activity required before locking; 0 ignores activity. */
+  lockIdle: 20,
   /** Seconds of countdown, during which Esc cancels the lock; 0 for none. */
   lockWarning: 3,
   /** Locks the Mac; replace to do something else. */
@@ -163,9 +167,13 @@ const RangeLock = {
         log: log.debug,
         onAway: (reason) => {
           log.info(`Away: ${reason}`);
-          warning.begin();
+          if (group) retryLock(group);
         },
-        onReturn: (reason) => log.info(`Back: ${reason}`),
+        onReturn: (reason) => {
+          holding = false;
+          cancelIdleWait();
+          log.info(`Back: ${reason}`);
+        },
       },
       tracked,
       now(),
@@ -176,6 +184,8 @@ const RangeLock = {
     }
     lastTick = now();
     wokeAt = restartedAt = 0;
+    holding = false;
+    cancelIdleWait();
     ticker = every(1, tick, (error) => log.error(`tick failed: ${error}`));
     hs.power.on("systemDidWake", onWake);
     scanner.start();
@@ -189,6 +199,7 @@ const RangeLock = {
   /** Stops locking, and scanning with it. */
   stop() {
     warning.end();
+    cancelIdleWait();
     if (group) {
       log.info("stopped");
       hs.power.off("systemDidWake", onWake);
@@ -233,6 +244,53 @@ const warning = createWarning(log, {
   screenLocked: () => screenLocked,
   rearm: () => group?.rearm(now()),
 });
+
+/** Whether activity has been holding a lock the devices call for. */
+let holding = false;
+/** @type {HSTimer | null} the wait until the idle time may reach `lockIdle` */
+let idleWait = null;
+
+function cancelIdleWait() {
+  idleWait?.stop();
+  idleWait = null;
+}
+
+/** @param {ProximityGroup} current */
+async function lockUnlessActive(current) {
+  idleWait = null;
+  const required = RangeLock.lockIdle;
+  if (required > 0) {
+    let idle = Infinity;
+    try {
+      idle = await idleSeconds();
+    } catch (error) {
+      log.error(`cannot read idle time, locking anyway: ${error}`);
+    }
+    if (group !== current || current.status() !== "away") return;
+    if (idle < required) {
+      const message = `Away but active (${Math.round(idle)}s ago): holding the lock`;
+      if (holding) log.debug(message);
+      else log.info(message);
+      holding = true;
+      idleWait = hs.timer.doAfter(Math.max(1, Math.ceil(required - idle)), () =>
+        retryLock(current),
+      );
+      return;
+    }
+    if (idle !== Infinity) {
+      log.info(`Idle ${Math.round(idle)}s (${required}s needed): locking`);
+    }
+  }
+  holding = false;
+  warning.begin();
+}
+
+/** @param {ProximityGroup} current */
+function retryLock(current) {
+  lockUnlessActive(current).catch((error) =>
+    log.error(`locking failed: ${error}`),
+  );
+}
 
 const scanner = createScanner(log, ({ id, name: heardName, rssi }) => {
   if (!group) return;
@@ -292,6 +350,7 @@ function onWake() {
   wokeAt = at;
   log.info("woke from sleep; restarting the scan");
   warning.end();
+  cancelIdleWait();
   group.rearm(at);
   scanner.restart();
 }
