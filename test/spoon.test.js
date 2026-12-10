@@ -142,19 +142,79 @@ test("stop() mid-countdown cancels it and frees Esc", async (t) => {
   assert.equal(s.ctl.hotkeys.length, 0);
 });
 
-for (const [why, settings, prepare] of [
-  ["the warning is off", { lockWarning: 0 }, () => {}],
-  ["the screen is already locked", {}, (s) => s.ctl.notify(LOCKED)],
-]) {
-  test(`locks at once when ${why}`, async (t) => {
-    const s = setup(t, settings);
-    prepare(s);
-    s.spoon.start();
-    await s.goAway();
-    assert.equal(s.ctl.locks, 1);
-    assert.equal(s.ctl.hotkeys.length, 0);
-  });
-}
+test("locks at once when the warning is off", async (t) => {
+  const s = setup(t, { lockWarning: 0 });
+  s.spoon.start();
+  await s.goAway();
+  assert.equal(s.ctl.locks, 1);
+  assert.equal(s.ctl.hotkeys.length, 0);
+});
+
+test("pauses scanning while the screen is locked, then starts over", async (t) => {
+  const s = setup(t);
+  s.spoon.start();
+  await s.hear(10, -60);
+  s.ctl.notify(LOCKED);
+  assert.equal(s.hs.bluetooth.isScanning, false);
+  const scans = s.ctl.scans.length;
+  await s.ctl.advance(600);
+  assert.equal(s.ctl.scans.length, scans);
+  assert.equal(s.restarts().length, 0);
+  assert.equal(s.spoon.isRunning(), true);
+  s.ctl.notify(UNLOCKED);
+  assert.equal(s.hs.bluetooth.isScanning, true);
+  assert.equal(s.ctl.scans.length, scans + 1);
+  assert.equal(s.bar().menu()[1].title, "Phone: searching");
+  // Silence while locked says nothing about the device.
+  await s.ctl.advance(30);
+  assert.equal(s.ctl.locks, 0);
+});
+
+test("does not scan when started with the screen locked", async (t) => {
+  const s = setup(t);
+  s.ctl.notify(LOCKED);
+  s.spoon.start();
+  assert.equal(s.spoon.isRunning(), true);
+  assert.equal(s.ctl.scans.length, 0);
+  await s.ctl.advance(100);
+  assert.equal(s.ctl.scans.length, 0);
+  s.ctl.notify(UNLOCKED);
+  assert.equal(s.ctl.scans.length, 1);
+  await s.goAway();
+  await s.hear(3, -95);
+  assert.equal(s.ctl.locks, 1);
+});
+
+test("locking the screen ends a countdown and frees Esc", async (t) => {
+  const s = setup(t);
+  s.spoon.start();
+  await s.goAway();
+  assert.equal(s.ctl.hotkeys.length, 1);
+  s.ctl.notify(LOCKED);
+  assert.equal(s.ctl.hotkeys.length, 0);
+  await s.ctl.advance(10);
+  assert.equal(s.ctl.locks, 0);
+});
+
+test("waking while the screen is locked does not scan", async (t) => {
+  const s = setup(t);
+  s.spoon.start();
+  s.ctl.notify(LOCKED);
+  const scans = s.ctl.scans.length;
+  s.ctl.power("systemDidWake");
+  assert.equal(s.ctl.scans.length, scans);
+  assert.equal(s.hs.bluetooth.isScanning, false);
+});
+
+test("stop() while the screen is locked stays stopped after unlocking", (t) => {
+  const s = setup(t);
+  s.spoon.start();
+  s.ctl.notify(LOCKED);
+  s.spoon.stop();
+  s.ctl.notify(UNLOCKED);
+  assert.equal(s.spoon.isRunning(), false);
+  assert.equal(s.hs.bluetooth.isScanning, false);
+});
 
 test("warns again once the screen has been unlocked", async (t) => {
   const s = setup(t);
@@ -167,13 +227,11 @@ test("warns again once the screen has been unlocked", async (t) => {
 
 test("tries again when locking throws", async (t) => {
   let attempts = 0;
-  const s = setup(t, {
-    lockWarning: 0,
-    onAway: () => {
-      attempts++;
-      throw new Error("boom");
-    },
-  });
+  const s = setup(t, { lockWarning: 0 });
+  s.hs.power.lockScreen = () => {
+    attempts++;
+    throw new Error("boom");
+  };
   s.spoon.start();
   await s.goAway();
   assert.match(s.logged("error")[0], /boom/);

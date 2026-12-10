@@ -18,7 +18,6 @@ const SETTINGS = [
   "lockWhen",
   "lockIdle",
   "lockWarning",
-  "onAway",
   "showMenubar",
   "verbose",
 ];
@@ -44,11 +43,22 @@ let wokeAt = 0;
 let restartedAt = 0;
 let screenLocked = false;
 
+// The spoon never unlocks, so nothing it hears while the screen is locked can
+// matter: scanning pauses until it is unlocked, then starts over as after sleep.
 const onScreenLocked = () => {
   screenLocked = true;
+  if (group && ticker) {
+    log.info("screen locked; scanning paused");
+    pause();
+  }
 };
 const onScreenUnlocked = () => {
   screenLocked = false;
+  if (group && !ticker) {
+    log.info("screen unlocked; scanning resumed");
+    group.rearm(now());
+    listen();
+  }
 };
 
 /** @param {string} message @param {number} seconds */
@@ -81,8 +91,6 @@ const RangeLock = {
   lockIdle: 20,
   /** Seconds of countdown, during which Esc cancels the lock; 0 for none. */
   lockWarning: 3,
-  /** Locks the Mac; replace to do something else. */
-  onAway: () => hs.power.lockScreen(),
   /** Show a padlock with the status while locking is on. */
   showMenubar: true,
   /** Log every sample. */
@@ -102,7 +110,10 @@ const RangeLock = {
     return applySettings(RangeLock, SETTINGS, options, name);
   },
 
-  /** Called by `hs.spoons.load()`: follows whether the screen is locked. */
+  /**
+   * Called by `hs.spoons.load()`: follows whether the screen is locked, as
+   * scanning pauses while it is.
+   */
   init() {
     // Run again on every load, so leave before joining.
     hs.distributednotifications.off(SCREEN_LOCKED, onScreenLocked);
@@ -182,13 +193,12 @@ const RangeLock = {
       log.warn("Bluetooth is not allowed yet; asking");
       void hs.permissions.requestBluetooth();
     }
-    lastTick = now();
     wokeAt = restartedAt = 0;
     holding = false;
     cancelIdleWait();
-    ticker = every(1, tick, (error) => log.error(`tick failed: ${error}`));
     hs.power.on("systemDidWake", onWake);
-    scanner.start();
+    if (screenLocked) log.info("screen locked; scanning paused");
+    else listen();
     refreshMenubar();
     log.info(
       `started: tracking ${tracked.map((d) => d.label).join(", ")} (lock when ${RangeLock.lockWhen} is away); locks under ${lockThreshold} dBm for ${lockDelay}s or after ${missTimeout}s of silence`,
@@ -198,15 +208,11 @@ const RangeLock = {
 
   /** Stops locking, and scanning with it. */
   stop() {
-    warning.end();
-    cancelIdleWait();
+    pause();
     if (group) {
       log.info("stopped");
       hs.power.off("systemDidWake", onWake);
     }
-    ticker?.stop();
-    ticker = null;
-    scanner.stop();
     group = null;
     menubar.remove();
     return RangeLock;
@@ -239,9 +245,8 @@ const RangeLock = {
 
 const warning = createWarning(log, {
   seconds: () => RangeLock.lockWarning,
-  lock: () => RangeLock.onAway(),
+  lock: () => hs.power.lockScreen(),
   stillAway: () => group?.status() === "away",
-  screenLocked: () => screenLocked,
   rearm: () => group?.rearm(now()),
 });
 
@@ -266,7 +271,7 @@ async function lockUnlessActive(current) {
     } catch (error) {
       log.error(`cannot read idle time, locking anyway: ${error}`);
     }
-    if (group !== current || current.status() !== "away") return;
+    if (!ticker || group !== current || current.status() !== "away") return;
     if (idle < required) {
       const message = `Away but active (${Math.round(idle)}s ago): holding the lock`;
       if (holding) log.debug(message);
@@ -335,6 +340,23 @@ function refreshMenubar() {
   if (group && RangeLock.showMenubar) menubar.show(group.status());
 }
 
+/** Starts the ticker and the scan, which run while locking is on and the screen unlocked. */
+function listen() {
+  lastTick = now();
+  ticker = every(1, tick, (error) => log.error(`tick failed: ${error}`));
+  scanner.start();
+}
+
+/** Stops the ticker and the scan, and any lock under way. */
+function pause() {
+  warning.end();
+  cancelIdleWait();
+  holding = false;
+  ticker?.stop();
+  ticker = null;
+  scanner.stop();
+}
+
 function devicesChanged() {
   const labels = RangeLock.deviceList().map((d) => d.label);
   log.info(`tracked devices: ${labels.join(", ") || "none"}`);
@@ -346,7 +368,7 @@ function devicesChanged() {
 // the device, so neither does a verdict reached from it: start over.
 function onWake() {
   const at = now();
-  if (!group || at - wokeAt < WAKE_DEDUPE) return;
+  if (!group || !ticker || at - wokeAt < WAKE_DEDUPE) return;
   wokeAt = at;
   log.info("woke from sleep; restarting the scan");
   warning.end();
