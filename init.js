@@ -18,7 +18,6 @@ const SETTINGS = [
   "lockWhen",
   "lockIdle",
   "lockWarning",
-  "onAway",
   "showMenubar",
   "verbose",
 ];
@@ -92,8 +91,6 @@ const RangeLock = {
   lockIdle: 20,
   /** Seconds of countdown, during which Esc cancels the lock; 0 for none. */
   lockWarning: 3,
-  /** Locks the Mac; replace to do something else. */
-  onAway: () => hs.power.lockScreen(),
   /** Show a padlock with the status while locking is on. */
   showMenubar: true,
   /** Log every sample. */
@@ -248,7 +245,7 @@ const RangeLock = {
 
 const warning = createWarning(log, {
   seconds: () => RangeLock.lockWarning,
-  lock: () => RangeLock.onAway(),
+  lock: () => hs.power.lockScreen(),
   stillAway: () => group?.status() === "away",
   rearm: () => group?.rearm(now()),
 });

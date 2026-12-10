@@ -227,13 +227,11 @@ test("warns again once the screen has been unlocked", async (t) => {
 
 test("tries again when locking throws", async (t) => {
   let attempts = 0;
-  const s = setup(t, {
-    lockWarning: 0,
-    onAway: () => {
-      attempts++;
-      throw new Error("boom");
-    },
-  });
+  const s = setup(t, { lockWarning: 0 });
+  s.hs.power.lockScreen = () => {
+    attempts++;
+    throw new Error("boom");
+  };
   s.spoon.start();
   await s.goAway();
   assert.match(s.logged("error")[0], /boom/);
