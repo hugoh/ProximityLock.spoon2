@@ -7,7 +7,7 @@ const SAVED = "RangeLock.devices";
 const LOCKED = "com.apple.screenIsLocked";
 const UNLOCKED = "com.apple.screenIsUnlocked";
 
-function setup(t, { devices = ["Phone"], ...settings } = {}) {
+function setup(t, { devices = ["Phone"], lockIdle = 0, ...settings } = {}) {
   const { hs, ctl } = createHs();
   for (const name of [
     "NSLockLockedTemplate",
@@ -32,7 +32,7 @@ function setup(t, { devices = ["Phone"], ...settings } = {}) {
 
   const spoon = loadSpoon(path.join(__dirname, ".."), hs);
   t.after(() => spoon.stop());
-  spoon.configure({ devices, ...settings });
+  spoon.configure({ devices, lockIdle, ...settings });
 
   const phone = (rssi, extra = {}) =>
     ctl.discover({ identifier: "AAAA-1", name: "Phone", rssi, ...extra });
@@ -484,4 +484,122 @@ test("falls back to the open padlock when the searching icon is missing", (t) =>
   s.ctl.images.delete("NSRefreshTemplate");
   s.spoon.start();
   assert.equal(s.bar().icon.name, "NSLockUnlockedTemplate");
+});
+
+const idleFor = (seconds) => () => ({
+  stdout: `    | |   "HIDIdleTime" = ${Math.round(seconds * 1e9)}\n`,
+});
+
+test("does not lock while there was activity within lockIdle seconds", async (t) => {
+  const s = setup(t, { lockWarning: 0, lockIdle: 30 });
+  s.ctl.respondToTasks(idleFor(5));
+  s.spoon.start();
+  await s.goAway();
+  await s.hear(5, -95);
+  assert.equal(s.ctl.locks, 0);
+  assert.ok(
+    s
+      .logged("info")
+      .some((l) => /Away but active \(5s ago\): holding the lock/.test(l)),
+  );
+});
+
+test("locks once the activity is older than lockIdle", async (t) => {
+  const s = setup(t, { lockWarning: 0, lockIdle: 30 });
+  s.ctl.respondToTasks(idleFor(5));
+  s.spoon.start();
+  await s.goAway();
+  s.ctl.respondToTasks(idleFor(31));
+  await s.hear(30, -95);
+  assert.equal(s.ctl.locks, 1);
+});
+
+test("ignores activity when lockIdle is 0", async (t) => {
+  const s = setup(t, { lockWarning: 0 });
+  s.ctl.respondToTasks(idleFor(0));
+  s.spoon.start();
+  await s.goAway();
+  assert.equal(s.ctl.locks, 1);
+  assert.equal(s.ctl.tasks.length, 0);
+});
+
+test("locks when the idle time cannot be read", async (t) => {
+  const s = setup(t, { lockWarning: 0, lockIdle: 30 });
+  s.ctl.respondToTasks(() => ({ stdout: "nothing useful" }));
+  s.spoon.start();
+  await s.goAway();
+  await s.ctl.advance(1);
+  assert.equal(s.ctl.locks, 1);
+});
+
+test("says once that activity holds the lock, then when idleness frees it", async (t) => {
+  const s = setup(t, { lockWarning: 0, lockIdle: 30 });
+  s.ctl.respondToTasks(idleFor(5));
+  s.spoon.start();
+  await s.goAway();
+  await s.hear(40, -95);
+  const holding = (l) => /holding the lock/.test(l);
+  assert.equal(s.logged("info").filter(holding).length, 1);
+  s.ctl.respondToTasks(idleFor(31));
+  await s.hear(30, -95);
+  assert.equal(s.ctl.locks, 1);
+  const info = s.logged("info");
+  assert.ok(info.some((l) => /Idle 31s \(30s needed\): locking/.test(l)));
+});
+
+test("logs that the screen was locked", async (t) => {
+  const s = setup(t, { lockWarning: 0 });
+  s.spoon.start();
+  await s.goAway();
+  assert.ok(s.logged("info").includes("[RangeLock] locked"));
+});
+
+test("waits out the rest of lockIdle with one more read, and does not rearm", async (t) => {
+  const s = setup(t, { lockWarning: 0, lockIdle: 20 });
+  s.ctl.respondToTasks(idleFor(13));
+  s.spoon.start();
+  await s.goAway();
+  const reads = () => s.ctl.tasks.length;
+  const before = reads();
+  assert.equal(s.bar().icon.name, "NSLockLockedTemplate");
+  s.ctl.respondToTasks(idleFor(20));
+  await s.hear(6, -95);
+  assert.equal(reads(), before);
+  await s.hear(1, -95);
+  assert.equal(reads(), before + 1);
+  assert.equal(s.ctl.locks, 1);
+});
+
+test("keeps waiting if there was activity during the wait", async (t) => {
+  const s = setup(t, { lockWarning: 0, lockIdle: 20 });
+  s.ctl.respondToTasks(idleFor(13));
+  s.spoon.start();
+  await s.goAway();
+  s.ctl.respondToTasks(idleFor(2));
+  await s.hear(7, -95);
+  assert.equal(s.ctl.locks, 0);
+  s.ctl.respondToTasks(idleFor(20));
+  await s.hear(18, -95);
+  assert.equal(s.ctl.locks, 1);
+});
+
+test("does not lock after the device returns during the wait", async (t) => {
+  const s = setup(t, { lockWarning: 0, lockIdle: 30 });
+  s.ctl.respondToTasks(idleFor(5));
+  s.spoon.start();
+  await s.goAway();
+  s.ctl.respondToTasks(idleFor(31));
+  await s.hear(40, -45);
+  assert.equal(s.ctl.locks, 0);
+});
+
+test("stop() cancels the wait for idleness", async (t) => {
+  const s = setup(t, { lockWarning: 0, lockIdle: 30 });
+  s.ctl.respondToTasks(idleFor(5));
+  s.spoon.start();
+  await s.goAway();
+  s.spoon.stop();
+  s.ctl.respondToTasks(idleFor(31));
+  await s.ctl.advance(40);
+  assert.equal(s.ctl.locks, 0);
 });

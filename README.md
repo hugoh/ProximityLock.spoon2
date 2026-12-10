@@ -62,6 +62,8 @@ To see what Hammerspoon hears, run this in its console. A paired iPhone shows up
    is silent for `missTimeout` seconds (`strongMissTimeout` if it was last heard at or above the threshold).
 4. `lockWhen` is `"any"` (lock when one device is away) or `"all"` (only when every one is).
 
+With `lockIdle` set to a number of seconds, it does not lock while you used the keyboard or mouse within that long, and locks as soon as it has been idle that long. The default is `20`; `0` ignores activity.
+
 Before locking, a countdown of `lockWarning` seconds runs; Esc cancels it and starts the assessment over. A scan
 that stops delivering is restarted, and everything starts over after sleep. A device never heard since locking was
 turned on does not lock; it is only locked on once it has been heard.
