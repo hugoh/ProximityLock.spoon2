@@ -18,6 +18,7 @@ const SETTINGS = [
   "lockWhen",
   "lockIdle",
   "lockWarning",
+  "scanPause",
   "showMenubar",
   "verbose",
 ];
@@ -91,6 +92,13 @@ const RangeLock = {
   lockIdle: 20,
   /** Seconds of countdown, during which Esc cancels the lock; 0 for none. */
   lockWarning: 3,
+  /**
+   * Seconds to rest between readings. 0 listens continuously; with 3, say, the
+   * scan stops once a device is heard and starts again 3 seconds later, which
+   * roughly halves the CPU time used, but gives a reading every few seconds instead
+   * of every second. Locking takes a little longer to notice.
+   */
+  scanPause: 0,
   /** Show a padlock with the status while locking is on. */
   showMenubar: true,
   /** Log every sample. */
@@ -297,20 +305,28 @@ function retryLock(current) {
   );
 }
 
-const scanner = createScanner(log, ({ id, name: heardName, rssi }) => {
-  if (!group) return;
-  const at = now();
-  const matched = group.feedReading(at, id, heardName, rssi);
-  if (!matched) return;
-  const { silent } = matched;
-  if (restartedAt) {
-    log.info(`Readings resumed ${Math.round(at - restartedAt)}s after restart`);
-    restartedAt = 0;
-  } else if (silent >= LONG_GAP) {
-    log.info(`Readings resumed after ${Math.round(silent)}s of silence`);
-  }
-  if (matched.first) log.info(`Device found: ${heardName || id} (${rssi} dBm)`);
-});
+const scanner = createScanner(
+  log,
+  ({ id, name: heardName, rssi }) => {
+    if (!group) return false;
+    const at = now();
+    const matched = group.feedReading(at, id, heardName, rssi);
+    if (!matched) return false;
+    const { silent } = matched;
+    if (restartedAt) {
+      log.info(
+        `Readings resumed ${Math.round(at - restartedAt)}s after restart`,
+      );
+      restartedAt = 0;
+    } else if (silent >= LONG_GAP) {
+      log.info(`Readings resumed after ${Math.round(silent)}s of silence`);
+    }
+    if (matched.first)
+      log.info(`Device found: ${heardName || id} (${rssi} dBm)`);
+    return true;
+  },
+  () => RangeLock.scanPause,
+);
 
 const menubar = createMenubar(() => {
   const status = group ? group.status() : "searching";

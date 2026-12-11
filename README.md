@@ -64,6 +64,11 @@ To see what Hammerspoon hears, run this in its console. A paired iPhone shows up
 
 With `lockIdle` set to a number of seconds, it does not lock while you used the keyboard or mouse within that long, and locks as soon as it has been idle that long. The default is `20`; `0` ignores activity.
 
+To use less CPU, set `scanPause` to a number of seconds, such as `3`. The scan then stops as soon as a tracked
+device has been heard, and starts again after that pause, instead of listening all the time. The radio is on about
+a third of the time and far fewer advertisements are processed, but there is a reading every few seconds rather
+than every second, so locking may take a little longer to notice. The default, `0`, listens continuously.
+
 Before locking, a countdown of `lockWarning` seconds runs; Esc cancels it and starts the assessment over. A scan
 that stops delivering is restarted, and everything starts over after sleep. Scanning pauses while the screen is
 locked, since there is nothing left to lock, and starts over once it is unlocked. A device never heard since locking was
