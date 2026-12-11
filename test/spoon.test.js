@@ -661,3 +661,93 @@ test("stop() cancels the wait for idleness", async (t) => {
   await s.ctl.advance(40);
   assert.equal(s.ctl.locks, 0);
 });
+
+test("scanPause scans without duplicates and rests once the device is heard", async (t) => {
+  const s = setup(t, { scanPause: 3 });
+  s.spoon.start();
+  assert.equal(s.ctl.scans[0].allowDuplicates, false);
+  s.other();
+  assert.equal(s.hs.bluetooth.isScanning, true);
+  s.phone(-60);
+  assert.equal(s.hs.bluetooth.isScanning, false);
+  await s.ctl.advance(2);
+  assert.equal(s.ctl.scans.length, 1);
+  await s.ctl.advance(1);
+  assert.equal(s.ctl.scans.length, 2);
+  assert.equal(s.hs.bluetooth.isScanning, true);
+});
+
+test("scanPause 0 keeps scanning with duplicates", (t) => {
+  const s = setup(t, { scanPause: 0 });
+  s.spoon.start();
+  assert.equal(s.ctl.scans[0].allowDuplicates, true);
+  s.phone(-60);
+  assert.equal(s.hs.bluetooth.isScanning, true);
+});
+
+test("scanPause keeps tracking, and never calls a rest a stall", async (t) => {
+  const s = setup(t, { scanPause: 3 });
+  s.spoon.start();
+  for (let i = 0; i < 300; i++) {
+    s.phone(-60);
+    await s.ctl.advance(1);
+  }
+  assert.equal(s.restarts().length, 0);
+  assert.equal(s.ctl.locks, 0);
+  assert.match(s.bar().menu()[1].title, /^Phone: ≈-60 dBm/);
+  assert.equal(s.bar().icon.name, "NSLockUnlockedTemplate");
+});
+
+test("scanPause locks when the readings, one per cycle, stay weak", async (t) => {
+  const s = setup(t, { scanPause: 3, lockWarning: 0 });
+  s.spoon.start();
+  for (let i = 0; i < 20; i++) {
+    s.phone(-60);
+    await s.ctl.advance(1);
+  }
+  for (let i = 0; i < 60 && s.ctl.locks === 0; i++) {
+    s.phone(-95);
+    await s.ctl.advance(1);
+  }
+  assert.equal(s.ctl.locks, 1);
+});
+
+test("scanPause still restarts a scan that hears nothing", async (t) => {
+  const s = setup(t, { scanPause: 3, missTimeout: 1000 });
+  s.spoon.start();
+  await s.hear(5, -60);
+  await s.ctl.advance(200);
+  assert.ok(s.restarts().length >= 1);
+});
+
+test("scanPause: a scan that stalls while resting is restarted at once", async (t) => {
+  const s = setup(t, { scanPause: 3 });
+  s.spoon.start();
+  s.phone(-60);
+  s.ctl.notify(LOCKED);
+  s.ctl.notify(UNLOCKED);
+  assert.equal(s.hs.bluetooth.isScanning, true);
+  await s.ctl.advance(5);
+  assert.equal(s.hs.bluetooth.isScanning, true);
+});
+
+test("scanPause: choosing devices hears every device, resting or not", async (t) => {
+  const s = setup(t, { devices: [], scanPause: 3 });
+  s.ctl.defaults.set(SAVED, [{ needle: "AAAA-1", label: "Phone" }]);
+  s.spoon.start();
+  s.phone(-60);
+  assert.equal(s.hs.bluetooth.isScanning, false);
+  s.bar().menu().at(-2).fn();
+  assert.equal(s.hs.bluetooth.isScanning, true);
+  s.other();
+  s.phone(-40);
+  assert.equal(s.hs.bluetooth.isScanning, true);
+  await s.ctl.advance(6);
+  assert.match(JSON.stringify(s.ctl.choosers[0].choices), /Speaker/);
+});
+
+test("scanPause is a setting, and a negative or odd value means off", (t) => {
+  const s = setup(t, { scanPause: -2 });
+  s.spoon.start();
+  assert.equal(s.ctl.scans[0].allowDuplicates, true);
+});
