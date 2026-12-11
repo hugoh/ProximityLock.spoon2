@@ -55,7 +55,8 @@ function setup(t, { devices = ["Phone"], lockIdle = 0, ...settings } = {}) {
       await hear(1, -95);
     }
   };
-  const bar = () => ctl.menubarItems.find((record) => !record.destroyed);
+  const bar = () =>
+    ctl.menubarItems.find((record) => !record.destroyed && record.visible);
   const restarts = () =>
     logged("warn").filter((line) => line.includes("restarting the scan"));
 
@@ -335,12 +336,10 @@ for (const [how, wake] of [
 
 test("keeps ticking when a tick fails", async (t) => {
   const s = setup(t, { lockWarning: 0 });
-  s.spoon.start();
   const { create } = s.hs.menubar;
   s.hs.menubar.create = () => {
     throw new Error("menu bar full");
   };
-  s.spoon.stop();
   assert.throws(() => s.spoon.start(), /menu bar full/);
   s.hs.menubar.create = create;
   s.spoon.stop().start();
@@ -378,6 +377,17 @@ test("Turn off in the menu stops locking and removes the item", (t) => {
   assert.equal(s.spoon.isRunning(), false);
   assert.equal(s.bar(), undefined);
   assert.equal(s.ctl.alerts.at(-1), "RangeLock off");
+});
+
+test("turning locking off and on again reuses the item, so its place holds", (t) => {
+  const s = setup(t);
+  s.spoon.start();
+  const item = s.bar();
+  s.bar().menu().at(-1).fn();
+  assert.equal(s.bar(), undefined);
+  s.spoon.start();
+  assert.equal(s.bar(), item);
+  assert.equal(s.ctl.menubarItems.length, 1);
 });
 
 test("showMenubar false shows no item", (t) => {
